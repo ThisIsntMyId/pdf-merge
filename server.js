@@ -1,62 +1,44 @@
 const express = require('express');
-const fs = require('fs/promises'); // <-- CORRECTED
-const path = require('path');       // <-- CORRECTED
+const fs = require('fs/promises'); // For reading file lists and merging
+const fsSync = require('fs');      // 'archiver' works well with sync streams
+const path = require('path');
+const archiver = require('archiver'); // 📦 NEW: For zipping
+const { PDFDocument } = require('pdf-lib'); // 📦 NEW: For PDF merging
 
 const app = express();
 const PORT = process.env.PORT || 3333;
 
-// The folder where your PDFs are stored.
-// path.join(__dirname, 'pdfs') creates an absolute path to a 'pdfs' folder
-// in the same directory as your server.js file.
 const PDF_DIRECTORY = path.join(__dirname, 'documents');
 
-/**
- * ----------------------------------------------------------------
- * 1. Serve the PDF files statically
- * ----------------------------------------------------------------
- * This is crucial. It makes the 'pdfs' folder accessible via a URL.
- * A request to 'http://localhost:3000/files/sample.pdf'
- * will serve the file from './pdfs/sample.pdf'.
- */
-app.use('/files', express.static(PDF_DIRECTORY));
-
+// This serves files like index.html from a 'public' folder
 app.use(express.static(path.join(__dirname, 'public')));
 
 /**
- * ----------------------------------------------------------------
- * 2. The API endpoint to list the files
- * ----------------------------------------------------------------
- * This endpoint scans the PDF_DIRECTORY, builds the JSON array,
- * and sends it as a response.
+ * 1. Serve the PDF files statically (UNCHANGED)
+ */
+app.use('/files', express.static(PDF_DIRECTORY));
+
+/**
+ * 2. The API endpoint to list the files (UNCHANGED)
  */
 app.get('/api/files', async (req, res) => {
   try {
-    // Read all filenames from the directory
     const filenames = await fs.readdir(PDF_DIRECTORY);
-
     const pdfFiles = [];
 
-    // Loop through each file and get its details
     for (const filename of filenames) {
-      // We only care about .pdf files
       if (path.extname(filename).toLowerCase() === '.pdf') {
         const filePath = path.join(PDF_DIRECTORY, filename);
         const stats = await fs.stat(filePath);
-
-        // Build the JSON object for this file
         pdfFiles.push({
           name: filename,
           type: 'pdf',
-          // This is the *URL path* your client will use,
-          // thanks to express.static above.
           path: `/files/${filename}`,
           size_bytes: stats.size,
           last_modified: stats.mtime,
         });
       }
     }
-
-    // Send the JSON response
     res.json(pdfFiles);
   } catch (error) {
     console.error('Error scanning PDF directory:', error);
@@ -66,11 +48,85 @@ app.get('/api/files', async (req, res) => {
 
 /**
  * ----------------------------------------------------------------
- * 3. Start the server
+ * 3. 📦 NEW: API endpoint to download all PDFs as a ZIP
  * ----------------------------------------------------------------
+ */
+app.get('/api/download-all', (req, res) => {
+  const zipFileName = 'all-pdfs.zip';
+  
+  // Tell the browser this is a zip file to download
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Disposition': `attachment; filename="${zipFileName}"`,
+  });
+
+  const archive = archiver('zip', {
+    zlib: { level: 9 }, // Sets the compression level
+  });
+
+  // Handle errors
+  archive.on('error', (err) => {
+    throw err;
+  });
+
+  // Pipe the archive stream to the response
+  archive.pipe(res);
+
+  // Add all files from the PDF_DIRECTORY to the root of the zip
+  archive.directory(PDF_DIRECTORY, false);
+
+  // Finalize the archive (this sends the zip file)
+  archive.finalize();
+});
+
+/**
+ * ----------------------------------------------------------------
+ * 4. 📦 NEW: API endpoint to merge all PDFs into one
+ * ----------------------------------------------------------------
+ */
+app.get('/api/merge-all', async (req, res) => {
+  try {
+    const mergedPdf = await PDFDocument.create();
+    const filenames = await fs.readdir(PDF_DIRECTORY);
+
+    const pdfFilenames = filenames.filter(
+      (f) => path.extname(f).toLowerCase() === '.pdf'
+    );
+    
+    // Sort filenames alphabetically to ensure consistent merge order
+    pdfFilenames.sort();
+
+    for (const filename of pdfFilenames) {
+      const pdfPath = path.join(PDF_DIRECTORY, filename);
+      const pdfBytes = await fs.readFile(pdfPath);
+      const pdfDoc = await PDFDocument.load(pdfBytes);
+      
+      // Copy all pages from the current doc to the merged doc
+      const copiedPages = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
+      copiedPages.forEach((page) => mergedPdf.addPage(page));
+    }
+
+    const mergedPdfBytes = await mergedPdf.save();
+
+    // Tell the browser this is a PDF to display inline
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': mergedPdfBytes.length,
+      'Content-Disposition': 'inline; filename="merged-all.pdf"',
+    });
+    
+    // Send the merged PDF bytes
+    res.end(Buffer.from(mergedPdfBytes));
+
+  } catch (error) {
+    console.error('Error merging PDFs:', error);
+    res.status(500).json({ error: 'Failed to merge PDFs.' });
+  }
+});
+
+/**
+ * 5. Start the server (UNCHANGED)
  */
 app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
-  console.log(`PDFs are served from: ${PDF_DIRECTORY}`);
-  console.log(`API endpoint available at: http://localhost:${PORT}/api/files`);
 });
