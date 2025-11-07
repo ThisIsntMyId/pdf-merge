@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cover Letter Generator</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        /* Basic font setup for the letter */
+        @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap');
+        
+        .letter-font {
+            font-family: 'Merriweather', 'Times New Roman', Times, serif;
+            font-size: 12pt;
+            line-height: 1.6;
+            color: #000;
+        }
+
+        /* Print-Specific Styles */
+        @media print {
+            /* Hide controls and set paper to full width */
+            #controls-panel {
+                display: none;
+            }
+            body {
+                background-color: #fff;
+                margin: 0;
+                padding: 0;
+            }
+            #preview-wrapper {
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+            }
+            #letter-preview {
+                width: 100%;
+                min-height: auto;
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+                border: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-8">
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <div id="controls-panel" class="lg:col-span-1 bg-white p-6 rounded-lg shadow-lg h-fit">
+            <h2 class="text-2xl font-bold mb-6 border-b pb-3">Letter Options</h2>
+
+            <div class="input-group mb-4">
+                <label for="input-logo-url" class="block text-sm font-medium text-gray-700 mb-1">Logo Image URL</label>
+                <input type="text" id="input-logo-url" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+            </div>
+
+            <div class="input-group mb-4">
+                <label for="input-name" class="block text-sm font-medium text-gray-700 mb-1">Your Name</label>
+                <input type="text" id="input-name" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+            </div>
+
+            <div class="input-group mb-4">
+                <label for="input-address" class="block text-sm font-medium text-gray-700 mb-1">Your Address (Multi-line)</label>
+                <textarea id="input-address" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 min-h-[100px]"></textarea>
+            </div>
+
+            <div class="input-group mb-4">
+                <label for="input-subject" class="block text-sm font-medium text-gray-700 mb-1">Subject Line</label>
+                <input type="text" id="input-subject" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+            </div>
+
+            <div class="input-group mb-4">
+                <label for="input-content" class="block text-sm font-medium text-gray-700 mb-1">Letter Content</label>
+                <textarea id="input-content" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 min-h-[200px]"></textarea>
+            </div>
+
+            <div class="button-group grid grid-cols-3 gap-3 mt-6">
+                <button id="btn-random" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">Randomize</button>
+                <button id="btn-print" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-green-600 hover:bg-green-700 transition">Print</button>
+                <button id="btn-download" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">Download</button>
+            </div>
+        </div>
+
+        <div id="preview-wrapper" class="lg:col-span-2">
+            <article id="letter-preview" class="bg-white shadow-2xl w-[8.5in] min-h-[11in] p-[1in] mx-auto letter-font">
+                
+                <img id="output-logo" src="" alt="Company Logo" class="max-w-[180px] mb-8">
+                
+                <div id="output-address" class="whitespace-pre-line text-right mb-12">
+                    </div>
+                
+                <div id="output-date" class="mb-8">
+                    </div>
+                
+                <div id="output-subject" class="font-bold mb-6">
+                    </div>
+                
+                <div id="output-content" class="whitespace-pre-line">
+                    </div>
+
+            </article>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. PRESETS DATABASE ---
+        // Updated with placehold.co URLs
+        const presets = [
+            {
+                logoUrl: "https://placehold.co/200x80/3498db/ffffff/png?text=CodeCorp&font=lato",
+                name: "Alex Johnson",
+                address: "Alex Johnson\n123 Main Street\nAnytown, USA 12345\n(555) 123-4567\nalex.johnson@email.com",
+                subject: "Application for Senior Software Engineer",
+                content: "Dear Hiring Manager,\n\nI am writing to express my enthusiastic interest in the Senior Software Engineer position at CodeCorp. With over 8 years of experience in full-stack development, specializing in React and Node.js, I am confident I possess the skills and dedication to excel in this role.\n\nMy previous work at TechSolutions involved leading a team to develop a scalable microservices architecture, which increased system efficiency by 40%. I am deeply impressed by CodeCorp's commitment to innovation and would welcome the opportunity to contribute to your team.\n\nThank you for your time and consideration."
+            },
+            {
+                logoUrl: "https://placehold.co/180x100/e74c3c/ffffff/png?text=DesignHub&font=roboto",
+                name: "Sarah Chen",
+                address: "Sarah Chen\n456 Oak Avenue\nDesignville, USA 67890\n(555) 987-6543\nsarah.chen.design@email.com",
+                subject: "Application for UX/UI Designer Position",
+                content: "Dear Ms. creatively,\n\nI am writing to apply for the UX/UI Designer position at DesignHub. As a designer with 5 years of experience, I have a strong portfolio in user-centric design for mobile and web applications.\n\nI am proficient in Figma, Sketch, and the Adobe Creative Suite. I am particularly excited by DesignHub's user-first philosophy and believe my skills align perfectly with your company's goals.\n\nI look forward to the possibility of discussing my application further."
+            },
+            {
+                logoUrl: "https://placehold.co/220x60/2ecc71/ffffff/png?text=MarketBloom&font=montserrat",
+                name: "David Lee",
+                address: "David Lee\n789 Pine Lane\nMetropolis, USA 11223\n(555) 222-3333\ndavid.lee.marketing@email.com",
+                subject: "Inquiry: Digital Marketing Manager Role",
+                content: "Dear Hiring Team,\n\nI am reaching out to express my keen interest in the Digital Marketing Manager role at MarketBloom. My expertise lies in developing data-driven SEO/SEM campaigns that have consistently increased qualified leads by over 150% year-over-year for my previous clients.\n\nI am passionate about storytelling and brand development and have admired MarketBloom's recent campaigns. I am eager to bring my analytical and creative skills to your innovative team.\n\nThank you for your consideration."
+            },
+            {
+                logoUrl: "https://placehold.co/150x150/9b59b6/ffffff/png?text=Innovate&font=playfair+display",
+                name: "Emily White",
+                address: "Emily White\n101 Maple Dr\nSpringfield, USA 44556\n(555) 444-5555\nemily.white@email.com",
+                subject: "Application for Project Manager",
+                content: "Dear Project Lead,\n\nI am applying for the Project Manager position advertised on your careers page. With a PMP certification and 6 years of experience managing complex tech projects, I have a proven track record of delivering projects on time and under budget.\n\nI thrive in fast-paced environments and excel at cross-functional team collaboration. I am excited by the prospect of joining Innovate Inc. and contributing to your groundbreaking work."
+            },
+            {
+                logoUrl: "https://placehold.co/200x100/f1c40f/333333/png?text=DataSolutions&font=lato",
+                name: "Michael Brown",
+                address: "Michael Brown\n222 Birch Rd\nRivertown, USA 77889\n(555) 666-7777\nmichael.brown.data@email.com",
+                subject: "Data Scientist Position Application",
+                content: "Dear Hiring Manager,\n\nI am writing to apply for the Data Scientist position at DataSolutions. My background includes a Master's in Data Science and 4 years of hands-on experience in machine learning, statistical analysis, and data visualization using Python (Pandas, Scikit-learn) and Tableau.\n\nI am adept at translating complex data into actionable business insights. I am confident I can help DataSolutions continue to leverage data for strategic advantage."
+            },
+            {
+                logoUrl: "https://placehold.co/250x50/1abc9c/ffffff/png?text=HealthWell&font=roboto",
+                name: "Dr. Rachel Kim",
+                address: "Dr. Rachel Kim\n333 Cedar Court\nMedCity, USA 99001\n(555) 888-9999\nrachel.kim.md@email.com",
+                subject: "Application for Medical Research Associate",
+                content: "Dear Dr. Peterson,\n\nI am writing with great interest in the Medical Research Associate position at HealthWell. As a recent PhD graduate in molecular biology, my research focused on gene-editing technologies, aligning closely with HealthWell's core mission.\n\nI am proficient in laboratory techniques and data analysis and am eager to transition my academic research skills into an industry setting. I am deeply impressed by HealthWell's contributions to medical science."
+            },
+            {
+                logoUrl: "https://placehold.co/180x70/27ae60/ffffff/png?text=GreenLeaf&font=lato",
+                name: "Tom Harris",
+                address: "Tom Harris\n444 Elm Street\nGreenValley, USA 33221\n(555) 111-0000\ntom.harris.env@email.com",
+                subject: "Environmental Scientist Position",
+                content: "Dear Search Committee,\n\nI am applying for the Environmental Scientist position at GreenLeaf. My experience in environmental impact assessment and water quality testing would be a strong asset to your team.\n\nI am passionate about sustainability and conservation, and I have followed GreenLeaf's work for years. I am ready to contribute to your important mission."
+            },
+            {
+                logoUrl: "https://placehold.co/200x80/e67e22/ffffff/png?text=EduFuture&font=montserrat",
+                name: "Jessica Miller",
+                address: "Jessica Miller\n555 Willow Way\nLearnville, USA 66554\n(555) 234-5678\njessica.miller.edu@email.com",
+                subject: "Application for Curriculum Developer",
+                content: "Dear Ms. Davis,\n\nI am writing to express my interest in the Curriculum Developer role at EduFuture. As a former teacher with a Master's in Education, I have spent the last three years developing engaging digital-first curriculum for K-12 students.\n\nI believe in EduFuture's mission to make learning accessible to all and am excited by the chance to be a part of it."
+            },
+            {
+                logoUrl: "https://placehold.co/160x90/c0392b/ffffff/png?text=Stellar+PR&font=lato",
+                name: "Chris Evans",
+                address: "Chris Evans\n666 Pinecone Blvd\nNew York, NY 10001\n(555) 345-6789\nchris.evans.pr@email.com",
+                subject: "Public Relations Coordinator",
+                content: "Dear Hiring Manager,\n\nI am writing to apply for the Public Relations Coordinator position at Stellar PR. I am a recent communications graduate with internship experience at a top-tier agency, where I supported media relations and event planning.\n\nI am a strong writer, a social media native, and a proactive problem-solver. I am eager to start my career at a dynamic agency like Stellar PR."
+            },
+            {
+                logoUrl: "https://placehold.co/200x100/7f8c8d/ffffff/png?text=BuildStrong&font=roboto",
+                name: "Maria Garcia",
+                address: "Maria Garcia\n777 Stone Ave\nBrickton, USA 88776\n(555) 765-4321\nmaria.garcia.arch@email.com",
+                subject: "Architectural Intern Position",
+                content: "Dear Mr. Wright,\n\nI am a fourth-year architecture student writing to apply for the summer internship at BuildStrong. I have extensive experience with AutoCAD, Revit, and Rhino, and my portfolio focuses on sustainable urban design.\n\nI have long admired BuildStrong's commitment to eco-friendly architecture and would be honored to learn from your team."
+            }
+        ];
+
+        // --- 2. DOM ELEMENT REFERENCES ---
+        // Inputs
+        const inputLogoUrl = document.getElementById('input-logo-url');
+        const inputName = document.getElementById('input-name');
+        const inputAddress = document.getElementById('input-address');
+        const inputSubject = document.getElementById('input-subject');
+        const inputContent = document.getElementById('input-content');
+        
+        // Outputs
+        const outputLogo = document.getElementById('output-logo');
+        const outputAddress = document.getElementById('output-address');
+        const outputDate = document.getElementById('output-date');
+        const outputSubject = document.getElementById('output-subject');
+        const outputContent = document.getElementById('output-content');
+
+        // Buttons
+        const btnRandom = document.getElementById('btn-random');
+        const btnPrint = document.getElementById('btn-print');
+        const btnDownload = document.getElementById('btn-download');
+
+        // --- 3. FUNCTIONS ---
+
+        /**
+         * Updates the live preview with values from the input fields.
+         */
+        function updatePreview() {
+            // Update logo image
+            outputLogo.src = inputLogoUrl.value;
+
+            // Update text fields
+            outputSubject.innerText = inputSubject.value;
+
+            // Use .innerHTML to respect newlines (<br>)
+            outputAddress.innerHTML = inputAddress.value.replace(/\n/g, '<br>');
+            
+            // Add signature to content automatically
+            let content = inputContent.value;
+            let signature = `\n\nSincerely,\n${inputName.value}`;
+            
+            if (inputName.value && !content.toLowerCase().includes(inputName.value.toLowerCase())) {
+                 content += signature;
+            }
+            outputContent.innerHTML = content.replace(/\n/g, '<br>');
+            
+            // Update the date
+            outputDate.innerText = new Date().toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+
+        /**
+         * Fills the input fields with a random preset.
+         */
+        function randomize() {
+            const randomIndex = Math.floor(Math.random() * presets.length);
+            const randomPreset = presets[randomIndex];
+
+            inputLogoUrl.value = randomPreset.logoUrl;
+            inputName.value = randomPreset.name;
+            inputAddress.value = randomPreset.address;
+            inputSubject.value = randomPreset.subject;
+            inputContent.value = randomPreset.content;
+
+            // After setting inputs, update the preview
+            updatePreview();
+        }
+
+        /**
+         * Triggers the browser's print dialog.
+         */
+        function printLetter() {
+            window.print();
+        }
+
+        /**
+         * Generates and downloads a PDF of the letter.
+         */
+        function downloadPDF() {
+            // Check if library is loaded
+            if (typeof html2pdf === 'undefined') {
+                alert('Error: PDF generation library not loaded.');
+                return;
+            }
+
+            const letterElement = document.getElementById('letter-preview');
+            const applicantName = inputName.value || 'Applicant';
+            const companyName = inputSubject.value.split(' ').pop() || 'Company';
+            const fileName = `Cover-Letter-${applicantName}-${companyName}.pdf`;
+
+            const opt = {
+                margin:       [0, 0, 0, 0], // Margins are handled by the 1in padding
+                filename:     fileName,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true }, // useCORS is VITAL for placehold.co
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+
+            // Run the PDF generation
+            html2pdf().from(letterElement).set(opt).save();
+        }
+
+        // --- 4. EVENT LISTENERS ---
+
+        // Update preview on any input change
+        const allInputs = [inputLogoUrl, inputName, inputAddress, inputSubject, inputContent];
+        allInputs.forEach(input => {
+            input.addEventListener('input', updatePreview);
+        });
+
+        // Button clicks
+        btnRandom.addEventListener('click', randomize);
+        btnPrint.addEventListener('click', printLetter);
+        btnDownload.addEventListener('click', downloadPDF);
+
+        // --- 5. INITIALIZE ---
+        // Load a random preset on page load to start
+        randomize();
+
+    </script>
+</body>
+</html>

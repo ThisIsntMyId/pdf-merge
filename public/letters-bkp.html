@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cover Letter Generator</title>
+    <style>
+        /* Basic Layout */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 30px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Controls Panel */
+        #controls {
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            height: fit-content;
+        }
+
+        #controls h2 {
+            margin-top: 0;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        .input-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .input-group input,
+        .input-group textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box; /* Important for 100% width */
+        }
+
+        .input-group textarea {
+            min-height: 150px;
+            resize: vertical;
+        }
+
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        #btn-random {
+            background-color: #007bff;
+            color: white;
+        }
+
+        #btn-print {
+            background-color: #28a745;
+            color: white;
+        }
+
+        /* Letter Preview */
+        #letter-preview {
+            background: #ffffff;
+            width: 8.5in;
+            min-height: 11in;
+            padding: 1in;
+            margin: 0 auto;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 12pt;
+            line-height: 1.5;
+            color: #000;
+        }
+
+        /* Letter Parts Styling */
+        #output-logo {
+            font-size: 24pt;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+        }
+
+        #output-address {
+            white-space: pre-line; /* Respects newlines from textarea */
+            text-align: right;
+            margin-bottom: 40px;
+        }
+
+        #output-date {
+            margin-bottom: 30px;
+        }
+
+        #output-subject {
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        #output-content {
+            white-space: pre-line; /* Respects newlines from textarea */
+        }
+        
+        /* Print-Specific Styles */
+        @media print {
+            body {
+                background-color: #fff;
+                margin: 0;
+                padding: 0;
+            }
+            .container {
+                display: block; /* Stack everything, but we'll hide controls */
+            }
+            #controls {
+                display: none; /* Hide controls when printing */
+            }
+            #letter-preview {
+                width: 100%;
+                min-height: auto;
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+                border: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="controls">
+            <h2>Letter Options</h2>
+
+            <div class="input-group">
+                <label for="input-logo">Logo / Company Name</label>
+                <input type="text" id="input-logo">
+            </div>
+
+            <div class="input-group">
+                <label for="input-name">Your Name</label>
+                <input type="text" id="input-name">
+            </div>
+
+            <div class="input-group">
+                <label for="input-address">Your Address (Multi-line)</label>
+                <textarea id="input-address"></textarea>
+            </div>
+
+            <div class="input-group">
+                <label for="input-subject">Subject Line</label>
+                <input type="text" id="input-subject">
+            </div>
+
+            <div class="input-group">
+                <label for="input-content">Letter Content</label>
+                <textarea id="input-content"></textarea>
+            </div>
+
+            <div class="button-group">
+                <button id="btn-random">Randomize</button>
+                <button id="btn-print">Print Letter</button>
+            </div>
+        </div>
+
+        <div id="preview-wrapper">
+            <article id="letter-preview">
+                <div id="output-logo">Logo</div>
+                <div id="output-address">
+                    Your Name<br>
+                    123 Your Street<br>
+                    Your City, ST 12345
+                </div>
+                <div id="output-date"></div>
+                <div id="output-subject">Subject:</div>
+                <div id="output-content">
+                    Dear Hiring Manager,
+                    <br><br>
+                    This is the main content of the letter.
+                    <br><br>
+                    Sincerely,
+                    <br>
+                    [Your Name]
+                </div>
+            </article>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. PRESETS DATABASE ---
+        const presets = [
+            {
+                logo: "CodeCorp",
+                name: "Alex Johnson",
+                address: "Alex Johnson\n123 Main Street\nAnytown, USA 12345\n(555) 123-4567\nalex.johnson@email.com",
+                subject: "Application for Senior Software Engineer",
+                content: "Dear Hiring Manager,\n\nI am writing to express my enthusiastic interest in the Senior Software Engineer position at CodeCorp. With over 8 years of experience in full-stack development, specializing in React and Node.js, I am confident I possess the skills and dedication to excel in this role.\n\nMy previous work at TechSolutions involved leading a team to develop a scalable microservices architecture, which increased system efficiency by 40%. I am deeply impressed by CodeCorp's commitment to innovation and would welcome the opportunity to contribute to your team.\n\nThank you for your time and consideration.\n\nSincerely,\nAlex Johnson"
+            },
+            {
+                logo: "DesignHub",
+                name: "Sarah Chen",
+                address: "Sarah Chen\n456 Oak Avenue\nDesignville, USA 67890\n(555) 987-6543\nsarah.chen.design@email.com",
+                subject: "Application for UX/UI Designer Position",
+                content: "Dear Ms. creatively,\n\nI am writing to apply for the UX/UI Designer position at DesignHub. As a designer with 5 years of experience, I have a strong portfolio in user-centric design for mobile and web applications.\n\nI am proficient in Figma, Sketch, and the Adobe Creative Suite. I am particularly excited by DesignHub's user-first philosophy and believe my skills align perfectly with your company's goals.\n\nI look forward to the possibility of discussing my application further.\n\nBest regards,\nSarah Chen"
+            },
+            {
+                logo: "MarketBloom",
+                name: "David Lee",
+                address: "David Lee\n789 Pine Lane\nMetropolis, USA 11223\n(555) 222-3333\ndavid.lee.marketing@email.com",
+                subject: "Inquiry: Digital Marketing Manager Role",
+                content: "Dear Hiring Team,\n\nI am reaching out to express my keen interest in the Digital Marketing Manager role at MarketBloom. My expertise lies in developing data-driven SEO/SEM campaigns that have consistently increased qualified leads by over 150% year-over-year for my previous clients.\n\nI am passionate about storytelling and brand development and have admired MarketBloom's recent campaigns. I am eager to bring my analytical and creative skills to your innovative team.\n\nThank you for your consideration.\n\nSincerely,\nDavid Lee"
+            },
+            {
+                logo: "Innovate Inc.",
+                name: "Emily White",
+                address: "Emily White\n101 Maple Dr\nSpringfield, USA 44556\n(555) 444-5555\nemily.white@email.com",
+                subject: "Application for Project Manager",
+                content: "Dear Project Lead,\n\nI am applying for the Project Manager position advertised on your careers page. With a PMP certification and 6 years of experience managing complex tech projects, I have a proven track record of delivering projects on time and under budget.\n\nI thrive in fast-paced environments and excel at cross-functional team collaboration. I am excited by the prospect of joining Innovate Inc. and contributing to your groundbreaking work.\n\nRegards,\nEmily White"
+            },
+            {
+                logo: "DataSolutions",
+                name: "Michael Brown",
+                address: "Michael Brown\n222 Birch Rd\nRivertown, USA 77889\n(555) 666-7777\nmichael.brown.data@email.com",
+                subject: "Data Scientist Position Application",
+                content: "Dear Hiring Manager,\n\nI am writing to apply for the Data Scientist position at DataSolutions. My background includes a Master's in Data Science and 4 years of hands-on experience in machine learning, statistical analysis, and data visualization using Python (Pandas, Scikit-learn) and Tableau.\n\nI am adept at translating complex data into actionable business insights. I am confident I can help DataSolutions continue to leverage data for strategic advantage.\n\nSincerely,\nMichael Brown"
+            },
+            {
+                logo: "HealthWell",
+                name: "Dr. Rachel Kim",
+                address: "Dr. Rachel Kim\n333 Cedar Court\nMedCity, USA 99001\n(555) 888-9999\nrachel.kim.md@email.com",
+                subject: "Application for Medical Research Associate",
+                content: "Dear Dr. Peterson,\n\nI am writing with great interest in the Medical Research Associate position at HealthWell. As a recent PhD graduate in molecular biology, my research focused on gene-editing technologies, aligning closely with HealthWell's core mission.\n\nI am proficient in laboratory techniques and data analysis and am eager to transition my academic research skills into an industry setting. I am deeply impressed by HealthWell's contributions to medical science.\n\nRespectfully,\nDr. Rachel Kim"
+            },
+            {
+                logo: "GreenLeaf",
+                name: "Tom Harris",
+                address: "Tom Harris\n444 Elm Street\nGreenValley, USA 33221\n(555) 111-0000\ntom.harris.env@email.com",
+                subject: "Environmental Scientist Position",
+                content: "Dear Search Committee,\n\nI am applying for the Environmental Scientist position at GreenLeaf. My experience in environmental impact assessment and water quality testing would be a strong asset to your team.\n\nI am passionate about sustainability and conservation, and I have followed GreenLeaf's work for years. I am ready to contribute to your important mission.\n\nBest,\nTom Harris"
+            },
+            {
+                logo: "EduFuture",
+                name: "Jessica Miller",
+                address: "Jessica Miller\n555 Willow Way\nLearnville, USA 66554\n(555) 234-5678\njessica.miller.edu@email.com",
+                subject: "Application for Curriculum Developer",
+                content: "Dear Ms. Davis,\n\nI am writing to express my interest in the Curriculum Developer role at EduFuture. As a former teacher with a Master's in Education, I have spent the last three years developing engaging digital-first curriculum for K-12 students.\n\nI believe in EduFuture's mission to make learning accessible to all and am excited by the chance to be a part of it.\n\nSincerely,\nJessica Miller"
+            },
+            {
+                logo: "Stellar PR",
+                name: "Chris Evans",
+                address: "Chris Evans\n666 Pinecone Blvd\nNew York, NY 10001\n(555) 345-6789\nchris.evans.pr@email.com",
+                subject: "Public Relations Coordinator",
+                content: "Dear Hiring Manager,\n\nI am writing to apply for the Public Relations Coordinator position at Stellar PR. I am a recent communications graduate with internship experience at a top-tier agency, where I supported media relations and event planning.\n\nI am a strong writer, a social media native, and a proactive problem-solver. I am eager to start my career at a dynamic agency like Stellar PR.\n\nBest regards,\nChris Evans"
+            },
+            {
+                logo: "BuildStrong",
+                name: "Maria Garcia",
+                address: "Maria Garcia\n777 Stone Ave\nBrickton, USA 88776\n(555) 765-4321\nmaria.garcia.arch@email.com",
+                subject: "Architectural Intern Position",
+                content: "Dear Mr. Wright,\n\nI am a fourth-year architecture student writing to apply for the summer internship at BuildStrong. I have extensive experience with AutoCAD, Revit, and Rhino, and my portfolio focuses on sustainable urban design.\n\nI have long admired BuildStrong's commitment to eco-friendly architecture and would be honored to learn from your team.\n\nRespectfully,\nMaria Garcia"
+            }
+        ];
+
+        // --- 2. DOM ELEMENT REFERENCES ---
+        // Inputs
+        const inputLogo = document.getElementById('input-logo');
+        const inputName = document.getElementById('input-name');
+        const inputAddress = document.getElementById('input-address');
+        const inputSubject = document.getElementById('input-subject');
+        const inputContent = document.getElementById('input-content');
+        
+        // Outputs
+        const outputLogo = document.getElementById('output-logo');
+        const outputAddress = document.getElementById('output-address');
+        const outputDate = document.getElementById('output-date');
+        const outputSubject = document.getElementById('output-subject');
+        const outputContent = document.getElementById('output-content');
+
+        // Buttons
+        const btnRandom = document.getElementById('btn-random');
+        const btnPrint = document.getElementById('btn-print');
+
+        // --- 3. FUNCTIONS ---
+
+        /**
+         * Updates the live preview with values from the input fields.
+         */
+        function updatePreview() {
+            // Simple text replacement
+            outputLogo.innerText = inputLogo.value;
+            outputSubject.innerText = inputSubject.value;
+
+            // Use .innerHTML to respect newlines (<br>)
+            // .replace(/\n/g, '<br>') converts newline characters to HTML line breaks
+            outputAddress.innerHTML = inputAddress.value.replace(/\n/g, '<br>');
+            
+            // Special logic for content: replace name and add signature
+            let content = inputContent.value;
+            let signature = `\n\nSincerely,\n${inputName.value}`;
+            
+            // Check if user already added their own signature
+            if (!content.toLowerCase().includes(inputName.value.toLowerCase())) {
+                 content += signature;
+            }
+            outputContent.innerHTML = content.replace(/\n/g, '<br>');
+            
+            // Update the date
+            outputDate.innerText = new Date().toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+
+        /**
+         * Fills the input fields with a random preset.
+         */
+        function randomize() {
+            const randomIndex = Math.floor(Math.random() * presets.length);
+            const randomPreset = presets[randomIndex];
+
+            inputLogo.value = randomPreset.logo;
+            inputName.value = randomPreset.name;
+            inputAddress.value = randomPreset.address;
+            inputSubject.value = randomPreset.subject;
+            inputContent.value = randomPreset.content;
+
+            // After setting inputs, update the preview
+            updatePreview();
+        }
+
+        /**
+         * Triggers the browser's print dialog.
+         */
+        function printLetter() {
+            window.print();
+        }
+
+        // --- 4. EVENT LISTENERS ---
+
+        // Update preview on any input change
+        const allInputs = [inputLogo, inputName, inputAddress, inputSubject, inputContent];
+        allInputs.forEach(input => {
+            input.addEventListener('input', updatePreview);
+        });
+
+        // Button clicks
+        btnRandom.addEventListener('click', randomize);
+        btnPrint.addEventListener('click', printLetter);
+
+        // --- 5. INITIALIZE ---
+        // Load a random preset on page load to start
+        randomize();
+
+    </script>
+</body>
+</html>

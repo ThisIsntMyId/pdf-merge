@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Library</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-4 md:p-8">
+
+    <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-10">My PDF Files</h1>
+
+    <div id="file-list-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
+        <p id="loading-message" class="text-gray-500 text-lg col-span-full text-center">Loading files...</p>
+    </div>
+
+    <iframe id="print-iframe" style="display:none;"></iframe>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const fileListContainer = document.getElementById('file-list-container');
+            const loadingMessage = document.getElementById('loading-message');
+            const printFrame = document.getElementById('print-iframe');
+
+            // --- Helper Functions ---
+
+            // Formats bytes into a human-readable string (KB, MB, GB)
+            function formatBytes(bytes, decimals = 2) {
+                if (!+bytes) return '0 Bytes'; // Use !+bytes to handle 0, null, undefined
+                const k = 1024;
+                const dm = decimals < 0 ? 0 : decimals;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+            }
+
+            // Formats the ISO date string into a local, readable format
+            function formatDate(dateString) {
+                return new Date(dateString).toLocaleString(undefined, {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            }
+
+            // --- Main API Fetch Logic ---
+            async function fetchAndDisplayFiles() {
+                try {
+                    const response = await fetch('/api/files');
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const files = await response.json();
+
+                    // Clear loading message
+                    loadingMessage.style.display = 'none';
+
+                    if (files.length === 0) {
+                        fileListContainer.innerHTML = '<p class="text-gray-500 text-lg col-span-full text-center">No PDF files found in the directory.</p>';
+                        return;
+                    }
+
+                    // Loop through files and create a card for each
+                    files.forEach(file => {
+                        const card = document.createElement('div');
+                        // Tailwind classes for the card
+                        card.className = 'bg-white shadow-lg rounded-xl p-5 flex flex-col justify-between overflow-hidden transition-all duration-300 hover:shadow-xl';
+                        
+                        // Card HTML content
+                        card.innerHTML = `
+                            <div>
+                                <div class="flex items-center mb-4">
+                                    <svg class="w-8 h-8 text-red-600 mr-3 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M5.25 0c-1.381 0-2.5 1.119-2.5 2.5v19c0 1.381 1.119 2.5 2.5 2.5h13.5c1.381 0 2.5-1.119 2.5-2.5v-13.692c0-.423-.166-.827-.46-1.12l-5.692-5.692a1.5 1.5 0 00-1.12-.46h-8.728zm.75 2.5a.75.75 0 01.75-.75h7.5v5.25c0 .414.336.75.75.75h5.25v12.75a.75.75 0 01-.75.75h-13.5a.75.75 0 01-.75-.75v-19z" />
+                                    </svg>
+                                    <h3 class="text-lg font-semibold text-gray-800 truncate" title="${file.name}">
+                                        ${file.name}
+                                    </h3>
+                                </div>
+                                
+                                <div class="text-sm text-gray-600 space-y-1.5 mb-5">
+                                    <p><strong>Size:</strong> ${formatBytes(file.size_bytes)}</p>
+                                    <p><strong>Modified:</strong> ${formatDate(file.last_modified)}</p>
+                                </div>
+                            </div>
+                            
+                            <div class="grid grid-cols-3 gap-2 mt-auto">
+                                <a href="${file.path}" 
+                                   target="_blank" 
+                                   class="text-center bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">
+                                   Open
+                                </a>
+                                <a href="${file.path}" 
+                                   download="${file.name}" 
+                                   class="text-center bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">
+                                   Download
+                                </a>
+                                <button 
+                                   data-path="${file.path}" 
+                                   class="print-button text-center bg-gray-700 hover:bg-gray-800 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">
+                                   Print
+                                </button>
+                            </div>
+                        `;
+                        fileListContainer.appendChild(card);
+                    });
+
+                } catch (error) {
+                    console.error('Error fetching files:', error);
+                    fileListContainer.innerHTML = '<p class="text-red-600 text-lg col-span-full text-center">Failed to load files. Please check the server console.</p>';
+                }
+            }
+            
+            // --- Event Handler for Print Buttons ---
+            // We use event delegation on the container
+            fileListContainer.addEventListener('click', (event) => {
+                // Check if the clicked element is a print button
+                if (event.target.classList.contains('print-button')) {
+                    const filePath = event.target.dataset.path;
+                    
+                    // Set the iframe src to the file path
+                    printFrame.src = filePath;
+
+                    // Once the iframe has loaded the PDF...
+                    printFrame.onload = () => {
+                        try {
+                            // Focus the iframe and call its print function
+                            printFrame.contentWindow.focus();
+                            printFrame.contentWindow.print();
+                        } catch (e) {
+                            console.error('Failed to open print dialog:', e);
+                            alert('Could not open print dialog. Your browser might be blocking it.');
+                        }
+                    };
+                }
+            });
+
+            // Initial fetch on page load
+            fetchAndDisplayFiles();
+        });
+    </script>
+
+</body>
+</html>
