@@ -10,25 +10,32 @@
 
     <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-6">My PDF Files</h1>
 
-    <div class="max-w-7xl mx-auto mb-8 flex flex-wrap justify-center gap-4">
+    <div class="max-w-7xl mx-auto mb-4 flex flex-wrap justify-center gap-4">
         
-        <button id="download-all-btn" 
-           class="flex items-center justify-center text-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors duration-200 disabled:opacity-75 disabled:cursor-not-allowed">
+        <button id="download-selected-btn" 
+                class="flex items-center justify-center text-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
             <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
-            <span>📥 Download All (ZIP)</span>
+            <span>📥 Download Selected (0)</span>
         </button>
         
-        <button id="print-all-btn" 
-                class="flex items-center justify-center text-center bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-6 rounded-lg transition-colors duration-200 disabled:opacity-75 disabled:cursor-not-allowed">
+        <button id="print-selected-btn" 
+                class="flex items-center justify-center text-center bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-6 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
             <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
-            <span>🖨️ Print All</span>
+            <span>🖨️ Print Selected (0)</span>
         </button>
+    </div>
+    
+    <div class="max-w-7xl mx-auto mb-6 px-1 flex justify-end">
+        <label class="flex items-center space-x-2 text-gray-700 font-medium cursor-pointer">
+            <input type="checkbox" id="select-all-checkbox" class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500">
+            <span>Select All</span>
+        </label>
     </div>
 
     <div id="file-list-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
@@ -43,9 +50,16 @@
             const loadingMessage = document.getElementById('loading-message');
             const printFrame = document.getElementById('print-iframe');
             
-            // Get the two global buttons
-            const printAllButton = document.getElementById('print-all-btn');
-            const downloadAllButton = document.getElementById('download-all-btn');
+            // Get the updated buttons
+            const printSelectedButton = document.getElementById('print-selected-btn');
+            const downloadSelectedButton = document.getElementById('download-selected-btn');
+            
+            // Get the new "Select All" checkbox
+            const selectAllCheckbox = document.getElementById('select-all-checkbox');
+
+            // 📦 NEW: State management
+            let selectedFiles = new Set(); // Use a Set to store selected filenames
+            let allFileNames = []; // To store all filenames for "Select All"
 
             // --- Helper Functions (UNCHANGED) ---
             function formatBytes(bytes, decimals = 2) {
@@ -64,13 +78,7 @@
                 });
             }
 
-            // --- 📦 NEW: Loading Button Helper Functions ---
-            
-            /**
-             * Sets a button to its loading state
-             * @param {HTMLButtonElement} button - The button to update
-             * @param {string} loadingText - The text to show (e.g., "Loading...")
-             */
+            // --- Loading Button Helper Functions (UNCHANGED) ---
             function setButtonLoading(button, loadingText) {
                 button.disabled = true;
                 const span = button.querySelector('span');
@@ -79,26 +87,66 @@
                 if (svg) svg.classList.remove('hidden');
             }
 
-            /**
-             * Resets a button from loading to its original state
-             * @param {HTMLButtonElement} button - The button to update
-             * @param {string} originalText - The original text (e.g., "🖨️ Print All")
-             */
             function resetButton(button, originalText) {
                 button.disabled = false;
                 const span = button.querySelector('span');
                 const svg = button.querySelector('svg');
                 if (span) span.textContent = originalText;
                 if (svg) svg.classList.add('hidden');
+                
+                // 📦 NEW: After resetting, update state (might still be disabled)
+                updateButtonStates();
             }
 
-            // --- Main API Fetch Logic (UNCHANGED) ---
+            // --- 📦 NEW: Function to update button text and disabled state ---
+            function updateButtonStates() {
+                const count = selectedFiles.size;
+                
+                // Update text
+                downloadSelectedButton.querySelector('span').textContent = `📥 Download Selected (${count})`;
+                printSelectedButton.querySelector('span').textContent = `🖨️ Print Selected (${count})`;
+                
+                // Enable/disable based on count
+                if (count === 0) {
+                    downloadSelectedButton.disabled = true;
+                    printSelectedButton.disabled = true;
+                } else {
+                    // Only enable if NOT currently loading
+                    if (!downloadSelectedButton.querySelector('svg').classList.contains('hidden')) {
+                        downloadSelectedButton.disabled = true;
+                    } else {
+                        downloadSelectedButton.disabled = false;
+                    }
+                    
+                    if (!printSelectedButton.querySelector('svg').classList.contains('hidden')) {
+                        printSelectedButton.disabled = true;
+                    } else {
+                        printSelectedButton.disabled = false;
+                    }
+                }
+                
+                // Update "Select All" checkbox state
+                if (allFileNames.length > 0 && count === allFileNames.length) {
+                    selectAllCheckbox.checked = true;
+                    selectAllCheckbox.indeterminate = false;
+                } else if (count > 0) {
+                    selectAllCheckbox.checked = false;
+                    selectAllCheckbox.indeterminate = true;
+                } else {
+                    selectAllCheckbox.checked = false;
+                    selectAllCheckbox.indeterminate = false;
+                }
+            }
+            
+            // --- 📦 UPDATED: Main API Fetch Logic ---
             async function fetchAndDisplayFiles() {
                 try {
                     const response = await fetch('/api/files');
                     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                     const files = await response.json();
+                    
                     loadingMessage.style.display = 'none';
+                    allFileNames = files.map(f => f.name); // Store all filenames
 
                     if (files.length === 0) {
                         fileListContainer.innerHTML = '<p class="text-gray-500 text-lg col-span-full text-center">No PDF files found.</p>';
@@ -107,11 +155,17 @@
 
                     files.forEach(file => {
                         const card = document.createElement('div');
-                        card.className = 'bg-white shadow-lg rounded-xl p-5 flex flex-col justify-between overflow-hidden transition-all duration-300 hover:shadow-xl';
+                        // Add 'relative' for checkbox positioning
+                        card.className = 'bg-white shadow-lg rounded-xl p-5 flex flex-col justify-between overflow-hidden transition-all duration-300 hover:shadow-xl relative';
+                        
+                        // 📦 NEW: Added checkbox
                         card.innerHTML = `
+                            <input type="checkbox" 
+                                   data-filename="${file.name}" 
+                                   class="file-checkbox absolute top-4 right-4 h-5 w-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer">
+                            
                             <div>
-                                <div class="flex items-center mb-4">
-                                    <svg class="w-8 h-8 text-red-600 mr-3 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M5.25 0c-1.381 0-2.5 1.119-2.5 2.5v19c0 1.381 1.119 2.5 2.5 2.5h13.5c1.381 0 2.5-1.119 2.5-2.5v-13.692c0-.423-.166-.827-.46-1.12l-5.692-5.692a1.5 1.5 0 00-1.12-.46h-8.728zm.75 2.5a.75.75 0 01.75-.75h7.5v5.25c0 .414.336.75.75.75h5.25v12.75a.75.75 0 01-.75.75h-13.5a.75.75 0 01-.75-.75v-19z" /></svg>
+                                <div class="flex items-center mb-4 pr-8"> <svg class="w-8 h-8 text-red-600 mr-3 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M5.25 0c-1.381 0-2.5 1.119-2.5 2.5v19c0 1.381 1.119 2.5 2.5 2.5h13.5c1.381 0 2.5-1.119 2.5-2.5v-13.692c0-.423-.166-.827-.46-1.12l-5.692-5.692a1.5 1.5 0 00-1.12-.46h-8.728zm.75 2.5a.75.75 0 01.75-.75h7.5v5.25c0 .414.336.75.75.75h5.25v12.75a.75.75 0 01-.75.75h-13.5a.75.75 0 01-.75-.75v-19z" /></svg>
                                     <h3 class="text-lg font-semibold text-gray-800 truncate" title="${file.name}">${file.name}</h3>
                                 </div>
                                 <div class="text-sm text-gray-600 space-y-1.5 mb-5">
@@ -122,11 +176,14 @@
                             <div class="grid grid-cols-3 gap-2 mt-auto">
                                 <a href="${file.path}" target="_blank" class="text-center bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">Open</a>
                                 <a href="${file.path}" download="${file.name}" class="text-center bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">Download</a>
-                                <button data-path="${file.path}" class="print-button text-center bg-gray-700 hover:bg-gray-800 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">Print</small>
+                                <button data-path="${file.path}" class="print-button text-center bg-gray-700 hover:bg-gray-800 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors duration-200">Print</button>
                             </div>
                         `;
                         fileListContainer.appendChild(card);
                     });
+                    
+                    updateButtonStates(); // Set initial button state (disabled)
+
                 } catch (error) {
                     console.error('Error fetching files:', error);
                     fileListContainer.innerHTML = '<p class="text-red-600 text-lg col-span-full text-center">Failed to load files.</p>';
@@ -134,8 +191,6 @@
             }
             
             // --- 📦 UPDATED: Print Event Handlers ---
-
-            // This .onload handler now also resets the "Print All" button
             printFrame.onload = () => {
                 try {
                     printFrame.contentWindow.focus();
@@ -144,47 +199,83 @@
                     console.error('Failed to open print dialog:', e);
                     alert('Could not open print dialog. Your browser might be blocking it.');
                 }
-                // This will run after the print dialog is triggered
-                resetButton(printAllButton, '🖨️ Print All');
+                // Reset the *correct* button now
+                resetButton(printSelectedButton, `🖨️ Print Selected (${selectedFiles.size})`);
             };
 
-            // 1. Handler for individual "Print" buttons (UNCHANGED)
+            // --- 📦 NEW: Event Listeners for Selection ---
+            
+            // 1. Listener for individual checkboxes
             fileListContainer.addEventListener('click', (event) => {
+                // Handle single print button
                 if (event.target.classList.contains('print-button')) {
                     printFrame.src = event.target.dataset.path;
+                    // Note: This will trigger printFrame.onload, which resets the "Print Selected" button.
+                    // This is a small quirk, but harmless.
+                }
+
+                // Handle file checkbox
+                if (event.target.classList.contains('file-checkbox')) {
+                    const filename = event.target.dataset.filename;
+                    if (event.target.checked) {
+                        selectedFiles.add(filename);
+                    } else {
+                        selectedFiles.delete(filename);
+                    }
+                    updateButtonStates(); // Update buttons and "Select All"
                 }
             });
 
-            // 2. Handler for the "Print All" button (UPDATED with loading state)
-            printAllButton.addEventListener('click', () => {
-                setButtonLoading(printAllButton, 'Merging PDFs...');
-                printFrame.src = '/api/merge-all';
+            // 2. Listener for "Select All" checkbox
+            selectAllCheckbox.addEventListener('click', () => {
+                if (selectAllCheckbox.checked) {
+                    allFileNames.forEach(name => selectedFiles.add(name));
+                } else {
+                    selectedFiles.clear();
+                }
+                // Sync all card checkboxes
+                document.querySelectorAll('.file-checkbox').forEach(cb => {
+                    cb.checked = selectAllCheckbox.checked;
+                });
+                updateButtonStates();
             });
 
-            // --- 📦 NEW: Download All Event Handler ---
-            downloadAllButton.addEventListener('click', async () => {
-                setButtonLoading(downloadAllButton, 'Zipping files...');
+            // --- 📦 UPDATED: Button Click Handlers ---
+
+            // 1. Handler for "Print Selected" button
+            printSelectedButton.addEventListener('click', () => {
+                if (selectedFiles.size === 0) return; // Safety check
+                
+                setButtonLoading(printSelectedButton, 'Merging files...');
+                
+                // Build query string
+                const queryString = Array.from(selectedFiles).map(file => `files=${encodeURIComponent(file)}`).join('&');
+                
+                printFrame.src = `/api/merge-selected?${queryString}`;
+            });
+
+            // 2. Handler for "Download Selected" button
+            downloadSelectedButton.addEventListener('click', async () => {
+                if (selectedFiles.size === 0) return; // Safety check
+
+                setButtonLoading(downloadSelectedButton, 'Zipping files...');
+                
+                // Build query string
+                const queryString = Array.from(selectedFiles).map(file => `files=${encodeURIComponent(file)}`).join('&');
                 
                 try {
-                    // Fetch the zip file from the server
-                    const response = await fetch('/api/download-all');
+                    const response = await fetch(`/api/download-selected?${queryString}`);
                     if (!response.ok) {
                         throw new Error(`Server error: ${response.statusText}`);
                     }
-                    
-                    // Convert the response to a "blob" (raw file data)
                     const blob = await response.blob();
-                    
-                    // Create a temporary, invisible link to trigger the download
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.style.display = 'none';
                     a.href = url;
-                    a.download = 'all-pdfs.zip'; // The filename for the user
+                    a.download = 'selected-pdfs.zip';
                     document.body.appendChild(a);
-                    a.click(); // "Click" the link
-                    
-                    // Clean up
+                    a.click();
                     window.URL.revokeObjectURL(url);
                     a.remove();
 
@@ -192,8 +283,7 @@
                     console.error('Error downloading zip file:', error);
                     alert('Failed to download the zip file. Please check the console.');
                 } finally {
-                    // IMPORTANT: Always reset the button
-                    resetButton(downloadAllButton, '📥 Download All (ZIP)');
+                    resetButton(downloadSelectedButton, `📥 Download Selected (${selectedFiles.size})`);
                 }
             });
 
