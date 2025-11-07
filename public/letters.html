@@ -82,7 +82,7 @@
             <div class="button-group grid grid-cols-3 gap-3 mt-6">
                 <button id="btn-random" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">Randomize</button>
                 <button id="btn-print" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-green-600 hover:bg-green-700 transition">Print</button>
-                <button id="btn-download" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">Download</button>
+                <button id="btn-download" class="col-span-3 sm:col-span-1 py-2 px-4 rounded-md font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition disabled:opacity-50">Download</button>
             </div>
         </div>
 
@@ -261,6 +261,7 @@
 
         /**
          * Generates and downloads a PDF of the letter.
+         * THIS IS THE UPDATED/FIXED FUNCTION.
          */
         function downloadPDF() {
             // Check if library is loaded
@@ -271,7 +272,9 @@
 
             const letterElement = document.getElementById('letter-preview');
             const applicantName = inputName.value || 'Applicant';
-            const companyName = inputSubject.value.split(' ').pop() || 'Company';
+            // Simple way to get a company name from the subject
+            const subjectWords = inputSubject.value.split(' ');
+            const companyName = subjectWords.length > 2 ? subjectWords[subjectWords.length - 1] : 'Company';
             const fileName = `Cover-Letter-${applicantName}-${companyName}.pdf`;
 
             const opt = {
@@ -282,8 +285,25 @@
                 jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
             };
 
-            // Run the PDF generation
-            html2pdf().from(letterElement).set(opt).save();
+            // ---- START OF FIX ----
+            // Disable button and add delay to let Tailwind styles apply
+            btnDownload.innerText = 'Generating...';
+            btnDownload.disabled = true;
+            
+            setTimeout(() => {
+                html2pdf().from(letterElement).set(opt).save().then(() => {
+                    // Re-enable button after save is complete
+                    btnDownload.innerText = 'Download';
+                    btnDownload.disabled = false;
+                }).catch(err => {
+                    // Handle potential errors
+                    console.error(err);
+                    alert("An error occurred while generating the PDF.");
+                    btnDownload.innerText = 'Download';
+                    btnDownload.disabled = false;
+                });
+            }, 1000); // 1-second delay
+            // ---- END OF FIX ----
         }
 
         // --- 4. EVENT LISTENERS ---
