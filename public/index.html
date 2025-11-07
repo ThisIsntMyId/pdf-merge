@@ -57,11 +57,13 @@
             // Get the new "Select All" checkbox
             const selectAllCheckbox = document.getElementById('select-all-checkbox');
 
-            // 📦 NEW: State management
+            // 📦 State management
             let selectedFiles = new Set(); // Use a Set to store selected filenames
             let allFileNames = []; // To store all filenames for "Select All"
+            let isPrinting = false; // Flag to prevent multiple print dialogs
+            let printTimeout = null; // Timeout for print safety
 
-            // --- Helper Functions (UNCHANGED) ---
+            // --- Helper Functions ---
             function formatBytes(bytes, decimals = 2) {
                 if (!+bytes) return '0 Bytes';
                 const k = 1024;
@@ -78,7 +80,7 @@
                 });
             }
 
-            // --- Loading Button Helper Functions (UNCHANGED) ---
+            // --- Loading Button Helper Functions ---
             function setButtonLoading(button, loadingText) {
                 button.disabled = true;
                 const span = button.querySelector('span');
@@ -94,11 +96,11 @@
                 if (span) span.textContent = originalText;
                 if (svg) svg.classList.add('hidden');
                 
-                // 📦 NEW: After resetting, update state (might still be disabled)
+                // After resetting, update state (might still be disabled)
                 updateButtonStates();
             }
 
-            // --- 📦 NEW: Function to update button text and disabled state ---
+            // --- Function to update button text and disabled state ---
             function updateButtonStates() {
                 const count = selectedFiles.size;
                 
@@ -138,7 +140,44 @@
                 }
             }
             
-            // --- 📦 UPDATED: Main API Fetch Logic ---
+            // --- 🔧 FIXED: Print Frame Load Handler ---
+            printFrame.onload = () => {
+                // Only proceed if we're actually expecting a print
+                if (!isPrinting) return;
+                
+                // Clear any existing timeout
+                if (printTimeout) {
+                    clearTimeout(printTimeout);
+                    printTimeout = null;
+                }
+                
+                // Wait a bit to ensure PDF is fully rendered
+                setTimeout(() => {
+                    try {
+                        // Check if the iframe has content
+                        if (printFrame.contentWindow && printFrame.contentWindow.document) {
+                            printFrame.contentWindow.focus();
+                            printFrame.contentWindow.print();
+                        }
+                    } catch (e) {
+                        console.error('Failed to open print dialog:', e);
+                        alert('Could not open print dialog. Your browser might be blocking it.');
+                    } finally {
+                        // Reset state
+                        isPrinting = false;
+                        resetButton(printSelectedButton, `🖨️ Print Selected (${selectedFiles.size})`);
+                        
+                        // Clear the iframe source after a delay to prevent reload issues
+                        setTimeout(() => {
+                            if (!isPrinting) { // Only clear if we're not printing again
+                                printFrame.src = 'about:blank';
+                            }
+                        }, 1000);
+                    }
+                }, 500); // 500ms delay to ensure PDF is rendered
+            };
+            
+            // --- Main API Fetch Logic ---
             async function fetchAndDisplayFiles() {
                 try {
                     const response = await fetch('/api/files');
@@ -158,14 +197,15 @@
                         // Add 'relative' for checkbox positioning
                         card.className = 'bg-white shadow-lg rounded-xl p-5 flex flex-col justify-between overflow-hidden transition-all duration-300 hover:shadow-xl relative';
                         
-                        // 📦 NEW: Added checkbox
+                        // Added checkbox
                         card.innerHTML = `
                             <input type="checkbox" 
                                    data-filename="${file.name}" 
                                    class="file-checkbox absolute top-4 right-4 h-5 w-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer">
                             
                             <div>
-                                <div class="flex items-center mb-4 pr-8"> <svg class="w-8 h-8 text-red-600 mr-3 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M5.25 0c-1.381 0-2.5 1.119-2.5 2.5v19c0 1.381 1.119 2.5 2.5 2.5h13.5c1.381 0 2.5-1.119 2.5-2.5v-13.692c0-.423-.166-.827-.46-1.12l-5.692-5.692a1.5 1.5 0 00-1.12-.46h-8.728zm.75 2.5a.75.75 0 01.75-.75h7.5v5.25c0 .414.336.75.75.75h5.25v12.75a.75.75 0 01-.75.75h-13.5a.75.75 0 01-.75-.75v-19z" /></svg>
+                                <div class="flex items-center mb-4 pr-8">
+                                    <svg class="w-8 h-8 text-red-600 mr-3 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M5.25 0c-1.381 0-2.5 1.119-2.5 2.5v19c0 1.381 1.119 2.5 2.5 2.5h13.5c1.381 0 2.5-1.119 2.5-2.5v-13.692c0-.423-.166-.827-.46-1.12l-5.692-5.692a1.5 1.5 0 00-1.12-.46h-8.728zm.75 2.5a.75.75 0 01.75-.75h7.5v5.25c0 .414.336.75.75.75h5.25v12.75a.75.75 0 01-.75.75h-13.5a.75.75 0 01-.75-.75v-19z" /></svg>
                                     <h3 class="text-lg font-semibold text-gray-800 truncate" title="${file.name}">${file.name}</h3>
                                 </div>
                                 <div class="text-sm text-gray-600 space-y-1.5 mb-5">
@@ -189,29 +229,20 @@
                     fileListContainer.innerHTML = '<p class="text-red-600 text-lg col-span-full text-center">Failed to load files.</p>';
                 }
             }
-            
-            // --- 📦 UPDATED: Print Event Handlers ---
-            printFrame.onload = () => {
-                try {
-                    printFrame.contentWindow.focus();
-                    printFrame.contentWindow.print();
-                } catch (e) {
-                    console.error('Failed to open print dialog:', e);
-                    alert('Could not open print dialog. Your browser might be blocking it.');
-                }
-                // Reset the *correct* button now
-                resetButton(printSelectedButton, `🖨️ Print Selected (${selectedFiles.size})`);
-            };
 
-            // --- 📦 NEW: Event Listeners for Selection ---
+            // --- Event Listeners for Selection ---
             
-            // 1. Listener for individual checkboxes
+            // 1. Listener for individual checkboxes and print buttons
             fileListContainer.addEventListener('click', (event) => {
                 // Handle single print button
                 if (event.target.classList.contains('print-button')) {
-                    printFrame.src = event.target.dataset.path;
-                    // Note: This will trigger printFrame.onload, which resets the "Print Selected" button.
-                    // This is a small quirk, but harmless.
+                    // For individual prints, use a simpler approach
+                    const printWindow = window.open(event.target.dataset.path, '_blank');
+                    if (printWindow) {
+                        printWindow.addEventListener('load', () => {
+                            printWindow.print();
+                        });
+                    }
                 }
 
                 // Handle file checkbox
@@ -240,17 +271,30 @@
                 updateButtonStates();
             });
 
-            // --- 📦 UPDATED: Button Click Handlers ---
+            // --- 🔧 FIXED: Button Click Handlers ---
 
             // 1. Handler for "Print Selected" button
             printSelectedButton.addEventListener('click', () => {
-                if (selectedFiles.size === 0) return; // Safety check
+                if (selectedFiles.size === 0 || isPrinting) return; // Safety check
+                
+                // Set the printing flag BEFORE loading iframe
+                isPrinting = true;
                 
                 setButtonLoading(printSelectedButton, 'Merging files...');
                 
                 // Build query string
                 const queryString = Array.from(selectedFiles).map(file => `files=${encodeURIComponent(file)}`).join('&');
                 
+                // Set a safety timeout in case onload never fires
+                printTimeout = setTimeout(() => {
+                    if (isPrinting) {
+                        isPrinting = false;
+                        resetButton(printSelectedButton, `🖨️ Print Selected (${selectedFiles.size})`);
+                        alert('Print request timed out. Please try again.');
+                    }
+                }, 15000); // 15 second timeout
+                
+                // Load the merged PDF
                 printFrame.src = `/api/merge-selected?${queryString}`;
             });
 
